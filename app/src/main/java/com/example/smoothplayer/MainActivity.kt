@@ -56,6 +56,12 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        keepCrashReport()
+        val crash = prefs.getString("crash", null)
+        if (crash != null) {
+            showCrash(crash)
+            return
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         for (i in names.indices) values[i] = prefs.getInt(names[i], 0)
         frc = prefs.getBoolean("frc", false)
@@ -95,6 +101,30 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
         applyAll()
         openIntent(intent)
         tick()
+    }
+
+    // ---------- crash report ----------
+
+    private fun keepCrashReport() {
+        val next = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            prefs.edit().putString("crash", e.stackTraceToString().take(3000)).commit()
+            next?.uncaughtException(t, e)
+        }
+    }
+
+    private fun showCrash(text: String) {
+        val box = column()
+        box.addView(label("The app crashed last time. Send a screenshot of this.", 16f))
+        box.addView(button("Clear and restart") {
+            prefs.edit().remove("crash").commit()
+            recreate()
+        })
+        box.addView(label(text, 11f))
+        setContentView(ScrollView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(box)
+        })
     }
 
     // ---------- layout ----------
@@ -309,7 +339,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback {
 
     private fun applyDataSpace() {
         if (Build.VERSION.SDK_INT < 33) return
-        val control = surface.surfaceControl
+        // null until the view is on screen
+        val control: SurfaceControl = surface.surfaceControl ?: return
         if (!control.isValid) return
         val space = when (hdr) {
             1 -> DataSpace.DATASPACE_BT2020
